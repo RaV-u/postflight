@@ -48,6 +48,43 @@ describe('@postflight/cli — Integration Tests', () => {
     assert.ok(parsed.totalErrors > 0);
   });
 
+  it('rejects a kill-switch ledger whose recorded history was tampered with', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'postflight-tampered-ks-'));
+    try {
+      const freeze = runCliProc([
+        'killswitch',
+        'freeze',
+        '--actor',
+        'security-test',
+        '--reason',
+        'Original incident',
+        '--dir',
+        tmpDir,
+      ]);
+      assert.equal(freeze.code, 0);
+
+      const ledgerPath = path.join(tmpDir, '.postflight', 'killswitch.json');
+      const ledger = JSON.parse(fs.readFileSync(ledgerPath, 'utf8'));
+      ledger.auditLog[0].reason = 'Edited after the fact';
+      fs.writeFileSync(ledgerPath, `${JSON.stringify(ledger, null, 2)}\n`, 'utf8');
+
+      const verify = runCliProc([
+        'killswitch',
+        'verify',
+        '--dir',
+        tmpDir,
+        '--format',
+        'json',
+      ]);
+      assert.equal(verify.code, 1);
+      const result = JSON.parse(verify.stdout);
+      assert.equal(result.chain.valid, false);
+      assert.equal(result.chain.brokenAtSeq, 1);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
   it('compiles canonical post, audits safezone/utm/triage/ffmpeg/tokens/contrast, and verifies killswitch chain', () => {
     const comp = runCliProc(['compile', 'examples/campaigns/canonical-thread-source.md', '--format', 'json']);
     assert.equal(comp.code, 0);
