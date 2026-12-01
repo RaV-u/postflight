@@ -48,6 +48,23 @@ describe('@postflight/cli — Integration Tests', () => {
     assert.ok(parsed.totalErrors > 0);
   });
 
+  it('groups identical diagnostics across platform reports', () => {
+    const result = runCliProc([
+      'check',
+      'examples/campaigns/sponsored-promo-broken.md',
+      '--targets',
+      'linkedin,instagram-feed,x,tiktok',
+    ]);
+    assert.equal(result.code, 1);
+    assert.equal(
+      (result.stdout.match(/accessibility\\/unicode-faux-bold/g) ?? []).length,
+      1,
+      'the same faux-bold diagnostic should be rendered once'
+    );
+    assert.match(result.stdout, /DIAGNOSTICS — GROUPED ACROSS PLATFORMS/);
+    assert.match(result.stdout, /Platforms:.*LinkedIn.*Instagram.*X.*TikTok/);
+  });
+
   it('compiles canonical post, audits safezone/utm/triage/ffmpeg/tokens/contrast, and verifies killswitch chain', () => {
     const comp = runCliProc(['compile', 'examples/campaigns/canonical-thread-source.md', '--format', 'json']);
     assert.equal(comp.code, 0);
