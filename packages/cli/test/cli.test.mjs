@@ -62,7 +62,7 @@ describe('@postflight/cli — Integration Tests', () => {
       'the same faux-bold diagnostic should be rendered once'
     );
     assert.match(result.stdout, /DIAGNOSTICS — GROUPED ACROSS PLATFORMS/);
-    assert.match(result.stdout, /Platforms:.*LinkedIn.*Instagram.*X.*TikTok/);
+    assert.match(result.stdout, /Platforms:.*linkedin.*instagram-feed.*x.*tiktok/i);
   });
 
   it('compiles canonical post, audits safezone/utm/triage/ffmpeg/tokens/contrast, and verifies killswitch chain', () => {
