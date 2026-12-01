@@ -192,7 +192,11 @@ function formatDiagnosticPretty(diag: LintDiagnostic, c: AnsiPalette): string {
   return lines.join('\n');
 }
 
-function formatPlatformPretty(p: PlatformLintReport, c: AnsiPalette): string {
+function formatPlatformPretty(
+  p: PlatformLintReport,
+  c: AnsiPalette,
+  includeDiagnostics: boolean = true
+): string {
   const lines: string[] = [];
   const statusBadge = p.passed ? c.bgGreen(' PASS ') : c.bgRed(' FAIL ');
 
@@ -238,16 +242,56 @@ function formatPlatformPretty(p: PlatformLintReport, c: AnsiPalette): string {
   lines.push(formatFoldSnippet(p.folds.mobile, c));
   lines.push(formatFoldSnippet(p.folds.desktop, c));
 
-  // Diagnostics
+  // Diagnostics are grouped at report level when rendering a multi-platform check.
   if (p.diagnostics.length === 0) {
     lines.push(`    ${c.green('✓ All pre-flight checks cleared on this platform.')}`);
-  } else {
+  } else if (includeDiagnostics) {
     for (const diag of p.diagnostics) {
       lines.push(formatDiagnosticPretty(diag, c));
     }
   }
 
   return lines.join('\n');
+}
+
+
+function formatGroupedDiagnosticsPretty(
+  platforms: PlatformLintReport[],
+  c: AnsiPalette
+): string[] {
+  const groups = new Map<string, { diagnostic: LintDiagnostic; platforms: string[] }>();
+
+  for (const platform of platforms) {
+    for (const diagnostic of platform.diagnostics) {
+      const key = JSON.stringify([
+        diagnostic.ruleId,
+        diagnostic.category,
+        diagnostic.severity,
+        diagnostic.message,
+        diagnostic.evidence,
+        diagnostic.fixHint,
+        diagnostic.specRef,
+        diagnostic.penaltyPoints,
+        diagnostic.autoFixable,
+      ]);
+      const group = groups.get(key);
+      const label = `${platform.platformName} (${platform.platform})`;
+      if (group) {
+        if (!group.platforms.includes(label)) group.platforms.push(label);
+      } else {
+        groups.set(key, { diagnostic, platforms: [label] });
+      }
+    }
+  }
+
+  if (groups.size === 0) return [];
+
+  const lines = [c.bold(c.cyan('DIAGNOSTICS — GROUPED ACROSS PLATFORMS'))];
+  for (const { diagnostic, platforms: names } of groups.values()) {
+    lines.push(formatDiagnosticPretty(diagnostic, c));
+    lines.push(`          ${c.dim('Platforms:')} ${names.join(', ')}`);
+  }
+  return lines;
 }
 
 export function formatPreFlightPretty(
@@ -277,10 +321,16 @@ export function formatPreFlightPretty(
   for (let i = 0; i < report.platforms.length; i += 1) {
     const platform = report.platforms[i];
     if (!platform) continue;
-    lines.push(formatPlatformPretty(platform, c));
+    lines.push(formatPlatformPretty(platform, c, false));
     if (i < report.platforms.length - 1) {
       lines.push('');
     }
+  }
+
+  const groupedDiagnostics = formatGroupedDiagnosticsPretty(report.platforms, c);
+  if (groupedDiagnostics.length > 0) {
+    lines.push('');
+    lines.push(...groupedDiagnostics);
   }
 
   if (report.autoFixPreview?.changed) {
